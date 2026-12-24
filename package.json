@@ -3,9 +3,21 @@ const express = require("express");
 const crypto = require("crypto");
 
 const app = express();
-app.use(express.json());
-
 const PORT = process.env.PORT || 3000;
+
+app.use((req, res, next) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type");
+
+    if (req.method === "OPTIONS") {
+        return res.sendStatus(200);
+    }
+
+    next();
+});
+
+app.use(express.json());
 
 let jogadores = new Map();
 let fila = [];
@@ -16,7 +28,6 @@ function limparFila() {
 
     fila = fila.filter(id => {
         const jogador = jogadores.get(id);
-
         return jogador &&
             jogador.partida === null &&
             agora - jogador.ultimoAcesso < 60000;
@@ -39,7 +50,6 @@ function procurarPartida() {
 
         j1.partida = sala;
         j2.partida = sala;
-
         j1.numero = 1;
         j2.numero = 2;
 
@@ -75,8 +85,7 @@ app.post("/entrar", (req, res) => {
 });
 
 app.get("/status/:id", (req, res) => {
-    const id = req.params.id;
-    const jogador = jogadores.get(id);
+    const jogador = jogadores.get(req.params.id);
 
     if (!jogador) {
         return res.status(404).json({
@@ -85,7 +94,6 @@ app.get("/status/:id", (req, res) => {
     }
 
     jogador.ultimoAcesso = Date.now();
-
     procurarPartida();
 
     if (jogador.partida) {
@@ -133,7 +141,6 @@ app.post("/sair/:id", (req, res) => {
     }
 
     jogadores.delete(id);
-
     res.json({ sucesso: true });
 });
 
@@ -148,10 +155,4 @@ setInterval(() => {
     }
 }, 30000);
 
-serverStart();
-
-function serverStart() {
-    app.listen(PORT, "0.0.0.0", () => {
-        console.log("Zombie Shooter 2 HTTP online");
-    });
-}
+app.listen(PORT, "0.0.0.0");
