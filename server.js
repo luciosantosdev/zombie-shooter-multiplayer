@@ -22,7 +22,7 @@ app.get("/", (req, res) => {
 });
 
 function enviar(socket, dados) {
-    if (socket.readyState === WebSocket.OPEN) {
+    if (socket && socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify(dados));
     }
 }
@@ -48,6 +48,9 @@ function procurarPartida(socket) {
 
             socket.partida = sala;
             adversario.partida = sala;
+
+            socket.jogador = 2;
+            adversario.jogador = 1;
 
             partidas.set(sala, [socket, adversario]);
 
@@ -77,6 +80,43 @@ function procurarPartida(socket) {
     });
 }
 
+function atualizarPosicao(socket, dados) {
+    const sala = socket.partida;
+
+    if (!sala) return;
+
+    const x = Number(dados.x);
+    const y = Number(dados.y);
+    const z = Number(dados.z);
+    const rotY = Number(dados.rotY);
+
+    if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !Number.isFinite(z) ||
+        !Number.isFinite(rotY)
+    ) {
+        return;
+    }
+
+    const jogadores = partidas.get(sala);
+
+    if (!jogadores) return;
+
+    jogadores.forEach(outro => {
+        if (outro !== socket) {
+            enviar(outro, {
+                tipo: "jogador_atualizado",
+                jogador: socket.jogador,
+                x: x,
+                y: y,
+                z: z,
+                rotY: rotY
+            });
+        }
+    });
+}
+
 function sairDaPartida(socket) {
     removerDaFila(socket);
 
@@ -87,10 +127,12 @@ function sairDaPartida(socket) {
 
     partidas.delete(sala);
     socket.partida = null;
+    socket.jogador = null;
 
     jogadores.forEach(jogador => {
         if (jogador !== socket) {
             jogador.partida = null;
+            jogador.jogador = null;
 
             enviar(jogador, {
                 tipo: "adversario_desconectou"
@@ -101,6 +143,7 @@ function sairDaPartida(socket) {
 
 wss.on("connection", socket => {
     socket.partida = null;
+    socket.jogador = null;
 
     enviar(socket, {
         tipo: "conectado",
@@ -117,6 +160,10 @@ wss.on("connection", socket => {
 
             if (dados.tipo === "cancelar_busca") {
                 sairDaPartida(socket);
+            }
+
+            if (dados.tipo === "atualizar_posicao") {
+                atualizarPosicao(socket, dados);
             }
 
         } catch (erro) {
